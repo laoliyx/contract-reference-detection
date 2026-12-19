@@ -1,17 +1,13 @@
-"""Unit tests for lexical slicing of Solidity source. Every source here is synthetic."""
+"""Unit tests for declaration slicing on top of the lexer. Every source here is synthetic."""
 
 import unittest
 
 from contract_reference_detection.source_units import (
-    brackets,
     contract_ranges,
     declaration_units,
     direct_dependencies,
     enclosing,
     functions,
-    lexemes,
-    line_starts,
-    normalized_tokens,
     representations,
     signature,
     top_members,
@@ -54,32 +50,6 @@ library Math {
     function add(uint a, uint b) internal pure returns (uint256) { return a + b; }
 }
 """
-
-
-class LexerTests(unittest.TestCase):
-    """Tokens, comments, strings and offsets."""
-
-    def test_comments_are_dropped_and_offsets_kept(self):
-        tokens = lexemes("  ab // line\n/* block */ cd")
-        self.assertEqual([t.group() for t in tokens], ["ab", "cd"])
-        self.assertEqual(tokens[0].start(), 2)
-
-    def test_string_literal_is_one_token(self):
-        self.assertEqual(
-            [t.group() for t in lexemes('x = "function fake() {";')][1:3],
-            ["=", '"function fake() {"'],
-        )
-
-    def test_normalized_tokens_is_hashable(self):
-        self.assertEqual(normalized_tokens("a // c\nb"), ("a", "b"))
-
-    def test_line_starts_are_one_based_offsets(self):
-        self.assertEqual(line_starts("a\nbb\n"), [0, 2, 5])
-
-    def test_brackets_finds_closing_and_rejects_unbalanced(self):
-        self.assertEqual(brackets(["(", "a", ")"], "(", ")", 0), 2)
-        with self.assertRaises(ValueError):
-            brackets(["(", "a"], "(", ")", 0)
 
 
 class DeclarationTests(unittest.TestCase):
