@@ -1,0 +1,16 @@
+# Ruff configuration: lint + format rules for the whole repository.
+# Keep this small on purpose. Every rule here is one the owner has agreed to.
+
+line-length = 100
+
+[lint]
+# E  pycodestyle errors (whitespace, line length, ...)
+# W  pycodestyle warnings
+# F  pyflakes (unused imports, undefined names, ...)
+# I  import sorting
+# D1 missing docstrings: module, class, function, method (D100-D107)
+select = ["E", "W", "F", "I", "D1"]
+
+[lint.per-file-ignores]
+# Test names already state what they test; no docstring required there.
+"tests/**" = ["D103"]

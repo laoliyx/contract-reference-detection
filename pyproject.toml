@@ -13,7 +13,7 @@ authors = [{ name = "laoliyx" }]
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["ruff>=0.8"]
+dev = ["ruff>=0.8", "pre-commit>=4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
