@@ -221,5 +221,31 @@ class RepresentationTests(unittest.TestCase):
         self.assertTrue(result["function"][0].startswith("function deposit("))
 
 
+class EdgeCaseTests(unittest.TestCase):
+    """Constructs that a naive brace counter gets wrong; the lexer must not."""
+
+    def test_assembly_block_and_odd_literals_stay_inside_one_unit(self):
+        source = (
+            "contract A { function f(uint x) public { assembly { let y := 1 } "
+            "uint z = 1_000_0; } function g() external {} }"
+        )
+        units = declaration_units(source)
+        self.assertEqual([u.symbol for u in units], ["f", "g"])
+        self.assertIn("assembly { let y := 1 }", source[units[0].start : units[0].end])
+
+    def test_interface_stub_is_skipped_and_old_style_constructor_is_a_function(self):
+        source = (
+            "interface I { function f() external; } contract B { "
+            "function B() public { } function f() public {} }"
+        )
+        self.assertEqual([u.symbol for u in declaration_units(source)], ["B", "f"])
+
+    def test_braces_inside_comments_and_strings_are_not_braces(self):
+        source = 'contract C { // }\nfunction f() public { string memory s = "}{"; /* { */ } }'
+        units = declaration_units(source)
+        self.assertEqual(len(units), 1)
+        self.assertEqual(source[units[0].start : units[0].end].count("}"), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
