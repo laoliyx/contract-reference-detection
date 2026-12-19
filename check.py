@@ -4,7 +4,7 @@ Exit code 0 means every hard check passed. Warnings never fail the run; they
 list cleanup that is safe to do. Hard checks: clean working tree, pre-commit
 hook installed, ruff lint and format clean over the whole tree.
 
-Usage:  python check.py
+Usage:  python check.py [--skip-hook]    --skip-hook is for CI, which never commits
 """
 
 import subprocess
@@ -61,8 +61,11 @@ def check_hook() -> list[str]:
     """Return a failure line when the pre-commit hook is not installed.
 
     Hooks live in the common git directory, which all worktrees share, so this
-    also works when the check runs from inside a worktree.
+    also works when the check runs from inside a worktree. Skipped with
+    --skip-hook, which CI uses because it never commits.
     """
+    if "--skip-hook" in sys.argv:
+        return []
     hooks_dir = Path(run_git("rev-parse", "--git-common-dir").strip()) / "hooks"
     if not hooks_dir.is_absolute():
         hooks_dir = ROOT / hooks_dir
