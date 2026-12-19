@@ -1,0 +1,4 @@
+# Prompt, request and schema files are SHA-256 hashed for experiment
+# provenance and must stay byte-identical on Windows and Linux.
+# Force LF everywhere; never let Git convert line endings.
+* text=auto eol=lf

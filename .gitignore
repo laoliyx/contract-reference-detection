@@ -1,0 +1,26 @@
+# Python bytecode and packaging output
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+
+# Editors
+.idea/
+.vscode/
+
+# Git worktrees live here and are never committed
+.worktrees/
+
+# Local secrets and environment files
+.env
+.env.*
+*credentials*.json

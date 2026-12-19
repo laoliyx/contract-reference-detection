@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "contract-reference-detection"
+version = "0.1.0"
+description = "Reference-augmented vulnerability detection for smart contracts, with deterministic evaluation."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "laoliyx" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["ruff>=0.8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
