@@ -1,0 +1,4 @@
+---
+alwaysApply: true
+---
+Read AGENTS.md at the repository root before changing anything. Run `python check.py` before declaring a task done. Never use `--no-verify`.
