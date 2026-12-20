@@ -1,17 +1,18 @@
 """Load frozen prompt profiles.
 
 A profile is a directory under `prompts/` named after the prompt version. It
-holds `system.md`; it may also carry `user_template.md` or `input_contract.md`
-when its layout needs them. It is read-only by convention: changed wording
-means a new directory, never an edit. Nothing here knows profile names;
-callers name the one they froze.
+holds `prompt.md` (the words, with slots written as `{name}`) and
+`profile.json` (which channel the filled text goes to, which renderer and
+reader to use, and the renderer's options). It is read-only by convention:
+any change is a new directory. Nothing here knows profile names; callers name
+the one they froze.
 """
 
+import json
 from importlib.resources import files
 from pathlib import Path
 
-REQUIRED = ("system.md",)
-OPTIONAL = ("user_template.md", "input_contract.md")
+REQUIRED = ("prompt.md", "profile.json")
 
 
 def profile_dir(name: str, *, root: Path | None = None) -> Path:
@@ -30,16 +31,35 @@ def profile_dir(name: str, *, root: Path | None = None) -> Path:
     return directory
 
 
-def prompt_text(name: str, filename: str, *, root: Path | None = None) -> str:
-    """Read one text file of profile `name` as UTF-8. Raises ValueError when it is missing.
+def profile_files(name: str, *, root: Path | None = None) -> dict[str, bytes]:
+    """Return the raw bytes of every required file of profile `name`.
 
-    Only `system.md`, `user_template.md` and `input_contract.md` may be read
-    through this function. Bytes are returned as stored: line endings are not
-    normalised, so a digest of the text equals a digest of the file.
+    Raises ValueError when a required file is missing. Bytes are returned as
+    stored: line endings are not normalised, so a digest of the text equals a
+    digest of the file.
     """
-    if filename not in REQUIRED + OPTIONAL:
-        raise ValueError(f"Not a prompt profile file: {filename}")
-    path = profile_dir(name, root=root) / filename
-    if not path.is_file():
-        raise ValueError(f"Profile {name} has no {filename}")
-    return path.read_bytes().decode("utf-8")
+    directory = profile_dir(name, root=root)
+    files_ = {}
+    for filename in REQUIRED:
+        path = directory / filename
+        if not path.is_file():
+            raise ValueError(f"Profile {name} has no {filename}")
+        files_[filename] = path.read_bytes()
+    return files_
+
+
+def profile_manifest(name: str, *, root: Path | None = None) -> dict:
+    """Return the parsed `profile.json` of profile `name` (ValueError when it is not an object)."""
+    raw = profile_files(name, root=root)["profile.json"]
+    try:
+        manifest = json.loads(raw.decode("utf-8"))
+    except ValueError as error:
+        raise ValueError(f"Profile {name} has an invalid profile.json: {error}") from error
+    if not isinstance(manifest, dict):
+        raise ValueError(f"Profile {name}: profile.json must hold an object")
+    return manifest
+
+
+def prompt_text(name: str, *, root: Path | None = None) -> str:
+    """Return the UTF-8 text of `prompt.md` of profile `name`."""
+    return profile_files(name, root=root)["prompt.md"].decode("utf-8")

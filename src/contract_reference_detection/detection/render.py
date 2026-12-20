@@ -10,6 +10,26 @@ from hashlib import sha256
 from pathlib import Path
 
 
+def rows(lines: list[str], start: int) -> str:
+    """Return `lines` as `   57 | code` rows, the first row numbered `start`."""
+    return "\n".join(
+        f"{number:>5} | {line}"
+        for number, line in zip(range(start, start + len(lines)), lines, strict=True)
+    )
+
+
+def numbered_lines(text: str, start: int, end: int) -> str:
+    """Return lines `start` to `end` of `text` (one-based, inclusive), each as `   57 | <line>`.
+
+    The numbers are the file's own line numbers. Raises ValueError when the
+    range is not a non-empty interval of integers inside the file.
+    """
+    lines = text.splitlines()
+    if type(start) is not int or type(end) is not int or not 1 <= start <= end <= len(lines):
+        raise ValueError("Line range must be a non-empty interval inside the file")
+    return rows(lines[start - 1 : end], start)
+
+
 def load_pinned_text(root: Path, pin: dict) -> str:
     """Read one UTF-8 file under `root` and verify its bytes against `pin`.
 
@@ -25,15 +45,3 @@ def load_pinned_text(root: Path, pin: dict) -> str:
     if sha256(data).hexdigest() != pin["sha256"]:
         raise ValueError("Pinned source bytes changed")
     return data.decode("utf-8-sig")
-
-
-def numbered_lines(text: str, start: int, end: int) -> str:
-    """Return lines `start` to `end` of `text` (one-based, inclusive), each as `   57 | <line>`.
-
-    The numbers are the file's own line numbers. Raises ValueError when the
-    range is not a non-empty interval of integers inside the file.
-    """
-    lines = text.splitlines()
-    if type(start) is not int or type(end) is not int or not 1 <= start <= end <= len(lines):
-        raise ValueError("Line range must be a non-empty interval inside the file")
-    return "\n".join(f"{number:>5} | {lines[number - 1]}" for number in range(start, end + 1))
