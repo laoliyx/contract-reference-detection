@@ -1,0 +1,39 @@
+"""Render source lines with their original numbers, and load reference files pinned by SHA-256.
+
+A rendered line keeps the file's own number (`   57 | code`), so a reader can
+match it back to the file. Nothing else is added: no block ids, no headers.
+References come from files pinned by SHA-256; a changed byte is refused,
+never rendered.
+"""
+
+from hashlib import sha256
+from pathlib import Path
+
+
+def load_pinned_text(root: Path, pin: dict) -> str:
+    """Read one UTF-8 file under `root` and verify its bytes against `pin`.
+
+    `pin` holds `relative_path` and `sha256`. Raises ValueError when the path
+    escapes `root`, the file is missing, or the bytes no longer match the pin.
+    Decodes with `utf-8-sig`, so a leading BOM never reaches a prompt.
+    """
+    root = Path(root).resolve()
+    path = (root / pin["relative_path"]).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise ValueError("Pinned source path lies outside the root or is missing")
+    data = path.read_bytes()
+    if sha256(data).hexdigest() != pin["sha256"]:
+        raise ValueError("Pinned source bytes changed")
+    return data.decode("utf-8-sig")
+
+
+def numbered_lines(text: str, start: int, end: int) -> str:
+    """Return lines `start` to `end` of `text` (one-based, inclusive), each as `   57 | <line>`.
+
+    The numbers are the file's own line numbers. Raises ValueError when the
+    range is not a non-empty interval of integers inside the file.
+    """
+    lines = text.splitlines()
+    if type(start) is not int or type(end) is not int or not 1 <= start <= end <= len(lines):
+        raise ValueError("Line range must be a non-empty interval inside the file")
+    return "\n".join(f"{number:>5} | {lines[number - 1]}" for number in range(start, end + 1))

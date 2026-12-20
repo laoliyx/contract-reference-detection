@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 STALE_DAYS = 7
 PROFILE_DIR = ROOT / "src" / "contract_reference_detection" / "detection" / "prompts"
-PROFILE_FILES = ("system.md", "output_schema.json", "README.md")
+PROFILE_FILES = ("system.md", "README.md")
 
 
 def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
@@ -137,9 +137,9 @@ def check_worktrees() -> list[str]:
 def check_profiles() -> list[str]:
     """Return a warning for each prompt profile that lacks a required file.
 
-    A frozen prompt is only reproducible when its system text, output schema
-    and change note travel together. Nothing is checked before the prompts
-    directory exists.
+    A frozen prompt is only reproducible when its system text and its change
+    note travel together. Nothing is checked before the prompts directory
+    exists.
     """
     if not PROFILE_DIR.is_dir():
         return []

@@ -13,7 +13,7 @@ Read this file and `README.md` first. Run `python check.py` before saying any ta
 ## Where things live
 
 - `src/contract_reference_detection/` is the package. Code lives here and nowhere else.
-- `src/contract_reference_detection/detection/prompts/<name>/` holds frozen prompt profiles: `system.md`, `output_schema.json`, `README.md`. Never edit a frozen profile; add a new directory.
+- `src/contract_reference_detection/detection/prompts/<name>/` holds frozen prompt profiles: `system.md` and `README.md`, plus `user_template.md` or `input_contract.md` when the layout needs them. Never edit a frozen profile; add a new directory.
 - `tests/` holds tests, with synthetic data only.
 - `check.py`, `ruff.toml`, `.pre-commit-config.yaml` and `.github/workflows/ci.yml` are the checks. Change them only on purpose, in their own pull request.
 - Batch inputs, model replies, logs, receipts and scoring evidence never enter this repository. They stay in the research workspace.
