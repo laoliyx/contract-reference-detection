@@ -1,1 +1,1 @@
-"""Build detector requests from frozen prompts and validate the model's answers."""
+"""Build detector requests from frozen prompts and read the model's verdict."""

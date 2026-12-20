@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "laoliyx" }]
-dependencies = ["jsonschema>=4.23,<5", "numpy>=1.26,<3"]
+dependencies = ["numpy>=1.26,<3"]
 
 [project.optional-dependencies]
 dev = ["ruff>=0.8", "pre-commit>=4"]
