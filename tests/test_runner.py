@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from urllib.error import HTTPError
 
-from contract_reference_detection.detection.answer import read_verdict
+from contract_reference_detection.detection.answer import read_verdict, read_verdict_lines
 from contract_reference_detection.detection.request import Request
 from contract_reference_detection.execution.delivery import Delivery, DeliveryGate
 from contract_reference_detection.execution.runner import (
@@ -132,6 +132,31 @@ class ReceiveTests(unittest.TestCase):
                 (receipt["decision"]["status"], receipt["answer"]["verdict"]), ("ok", "YES")
             )
             self.assertIn(b'"id":"r1"', (archive / "evidence.bin").read_bytes())
+
+    def test_reader_specific_readability_preserves_the_old_unknown_behavior(self):
+        """The old reader accepts UNKNOWN as readable while the new reader does not."""
+        reply = "Reference relevant: yes\nUNKNOWN"
+        with tempfile.TemporaryDirectory() as tmp:
+            old = receive(
+                FakeChannel(lambda b: Delivery("m", "r", "end_turn", True, True, reply, {})),
+                "m",
+                body(),
+                DeliveryGate(),
+                read_verdict,
+                archive=Path(tmp) / "old",
+            )
+            new = receive(
+                FakeChannel(lambda b: Delivery("m", "r", "end_turn", True, True, reply, {})),
+                "m",
+                body(),
+                DeliveryGate(),
+                read_verdict_lines,
+                archive=Path(tmp) / "new",
+            )
+        self.assertEqual(old["decision"]["status"], "ok")
+        self.assertEqual(new["decision"]["status"], "invalid_output")
+        self.assertEqual(old["answer"]["verdict"], new["answer"]["verdict"])
+        self.assertEqual((old["answer"]["readable"], new["answer"]["readable"]), (True, False))
 
     def test_any_channel_exception_becomes_a_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:

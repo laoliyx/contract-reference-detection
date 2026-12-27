@@ -208,7 +208,7 @@ def _receive(
         answer = None
         reader_error = type(error).__name__
         failures.append({"stage": "reader", "type": reader_error})
-    readable = answer is not None and answer.valid
+    readable = answer is not None and answer.readable
     try:
         decision = gate.check(model, needs_thinking, delivery, lambda _text: readable)
     except Exception as error:

@@ -115,9 +115,14 @@ class TallyTests(unittest.TestCase):
         withref = counts["m|withref"]
         self.assertEqual(
             (withref["planned"], withref["sent"], withref["valid"], withref["invalid"]),
-            (6, 6, 4, 2),
+            (6, 6, 4, 1),
         )
-        self.assertEqual((withref["yes"], withref["no"], withref["unknown"]), (3, 1, 0))
+        self.assertEqual((withref["yes"], withref["no"], withref["unknown"]), (3, 1, 1))
+        self.assertEqual(withref["failed_calls"], 0)
+        self.assertEqual(
+            withref["sent"],
+            sum(withref[key] for key in ("valid", "unknown", "invalid", "failed_calls")),
+        )
         self.assertEqual(withref["ambiguous"], 1)
         self.assertEqual(
             (withref["on_report"], withref["off_report"], withref["unclassified_yes"]), (1, 1, 1)
@@ -125,7 +130,34 @@ class TallyTests(unittest.TestCase):
         self.assertEqual((withref["rel_yes"], withref["rel_no"]), (3, 1))
         noref = counts["m|noref"]
         self.assertEqual(
-            (noref["planned"], noref["sent"], noref["valid"], noref["invalid"]), (1, 1, 0, 1)
+            (noref["planned"], noref["sent"], noref["valid"], noref["invalid"]), (1, 1, 0, 0)
+        )
+        self.assertEqual(noref["failed_calls"], 1)
+        self.assertFalse(cells[6]["answer_delivered"])
+
+    def test_disjoint_outcomes_cover_old_unknown_rejected_yes_and_reader_error(self):
+        """Tally keeps rejected answers and reader failures distinct from failed calls."""
+        base = {
+            "model": "m",
+            "arm": "withref",
+            "reached_channel": True,
+            "ambiguous": False,
+            "conflict": False,
+            "reference_relevant": None,
+            "classification": None,
+            "answer_delivered": True,
+        }
+        cells = [
+            base | {"status": "ok", "verdict": "UNKNOWN", "valid": False, "reader": "verdict"},
+            base | {"status": "truncated", "verdict": "YES", "valid": True, "reader": "verdict"},
+            base | {"status": "failed", "verdict": None, "valid": False, "reader": "verdict"},
+        ]
+        counts = tally(cells)["m|withref"]
+        self.assertEqual((counts["valid"], counts["unknown"]), (0, 1))
+        self.assertEqual((counts["invalid"], counts["failed_calls"]), (2, 0))
+        self.assertEqual(
+            counts["sent"],
+            sum(counts[key] for key in ("valid", "unknown", "invalid", "failed_calls")),
         )
 
     def test_a_planned_slot_without_a_ledger_row_is_missing_not_sent(self):
@@ -166,6 +198,8 @@ class TallyTests(unittest.TestCase):
         csv_path, md_path = write_tables(cells, self.root / "out")
         self.assertTrue(csv_path.is_file() and md_path.is_file())
         self.assertIn("unclassified YES", md_path.read_text(encoding="utf-8"))
+        self.assertIn("failed calls", md_path.read_text(encoding="utf-8"))
+        self.assertIn("answer_delivered", csv_path.read_text(encoding="utf-8"))
         with self.assertRaises(FileExistsError):
             write_tables(cells, self.root / "out")
 

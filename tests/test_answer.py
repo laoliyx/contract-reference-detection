@@ -16,6 +16,7 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(answer.reference_relevant, True)
         self.assertEqual(answer.verdict, "YES")
         self.assertEqual(answer.reason, "The balance is updated after the transfer.")
+        self.assertTrue(answer.valid and answer.readable)
 
     def test_relevance_ignores_case_and_verdict_is_the_last_one(self):
         answer = read_verdict(TRICKY)
@@ -25,7 +26,10 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(read_verdict("YES\nfine").verdict, "YES")
         self.assertIsNone(read_verdict("Reference relevant: yes").verdict)
         self.assertIsNone(read_verdict("").verdict)
-        self.assertEqual(read_verdict("Reference relevant: yes\nUNKNOWN").verdict, "UNKNOWN")
+        unknown = read_verdict("Reference relevant: yes\nUNKNOWN")
+        self.assertEqual(unknown.verdict, "UNKNOWN")
+        self.assertEqual((unknown.valid, unknown.readable), (False, True))
+        self.assertFalse(read_verdict("Reference relevant: yes").readable)
 
 
 class FrozenEdgeCasesTests(unittest.TestCase):

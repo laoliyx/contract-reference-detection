@@ -4,6 +4,7 @@
 import unittest
 
 from contract_reference_detection.detection.answer import parse_answer_lines as parse
+from contract_reference_detection.detection.answer import read_verdict_lines
 
 CASES = [
     (
@@ -237,6 +238,21 @@ class JsonVerdictCases(unittest.TestCase):
                 (label, valid, ambiguous, reason),
                 text[:60],
             )
+
+
+class ReadabilityTests(unittest.TestCase):
+    """Readability is reader-specific and remains distinct from YES/NO validity."""
+
+    def test_unknown_is_stored_but_not_readable(self):
+        """UNKNOWN remains in the Answer while validity and readability stay false."""
+        answer = read_verdict_lines("Reference relevant: yes\nUNKNOWN")
+        self.assertEqual(answer.verdict, "UNKNOWN")
+        self.assertEqual((answer.valid, answer.readable), (False, False))
+
+    def test_plain_yes_is_valid_and_readable(self):
+        """A plain YES is both valid and readable."""
+        answer = read_verdict_lines("Reference relevant: yes\nYES\nThe target is unsafe.")
+        self.assertEqual((answer.valid, answer.readable), (True, True))
 
 
 if __name__ == "__main__":

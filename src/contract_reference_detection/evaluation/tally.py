@@ -6,7 +6,7 @@ classification table in the format the review sheets already use (columns
 `pair`, `side`, `model`, `round`, `分类`). It counts; it never judges. A YES
 reason is "on report" only when a person classified it so; a YES without a
 classification is counted as unclassified, never guessed. Planned cells,
-calls that reached the channel and valid answers are kept apart.
+calls that reached the channel and answer outcomes are kept apart.
 """
 
 import csv
@@ -17,12 +17,13 @@ from pathlib import Path
 ON_REPORT = "原漏洞"
 NOTE_1 = "Counts only. A YES is on report only when a person classified its reason so;"
 NOTE_2 = "unclassified YES answers are listed separately and never inferred."
-HEADER_1 = "| model | arm | planned | sent | valid | invalid | YES | NO | UNKNOWN |"
+HEADER_1 = "| model | arm | planned | sent | valid | invalid | failed calls | YES | NO | UNKNOWN |"
 HEADER_MID = " rel yes | rel no |"
 HEADER_2 = " on report | off report | unclassified YES |"
-RULE = "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+RULE = "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
 ROW = (
-    "| {model} | {arm} | {planned} | {sent} | {valid} | {invalid} | {yes} | {no} | {unknown}"
+    "| {model} | {arm} | {planned} | {sent} | {valid} | {invalid} | {failed_calls}"
+    " | {yes} | {no} | {unknown}"
     " | {rel_yes} | {rel_no} | {on_report} | {off_report} | {unclassified_yes} |"
 )
 OFF_REPORT = "别的问题"
@@ -93,8 +94,11 @@ def build_cells(
 
     `side_by_arm` maps an arm to the side name the classification table uses
     (for example "withref" -> "修前"). A planned slot with no ledger row is
-    kept with status `missing`. The classification is looked up by
-    (pair, side, model, repeat) and is None when nobody classified the cell.
+    kept with status `missing`. `answer_delivered` is derived from the receipt's
+    answer-text digest and is False when the channel returned no answer. The
+    classification is looked up by (pair, side, model, repeat) and is None when
+    nobody classified the cell. The function reads no files and raises KeyError
+    or TypeError for malformed plan or ledger rows.
     """
     cells = []
     for row in plan:
@@ -112,6 +116,7 @@ def build_cells(
                 "repeat": row["repeat"],
                 "status": ledger.get("terminal_status", "missing"),
                 "reached_channel": bool(receipt.get("reached_channel")),
+                "answer_delivered": receipt.get("answer_text_sha256") is not None,
                 "request_sha256": receipt.get("request_sha256"),
                 "verdict": answer.get("verdict"),
                 "valid": bool(answer.get("valid")),
@@ -129,12 +134,18 @@ def build_cells(
 def tally(cells: list[dict]) -> dict:
     """Return per (model, arm) counts: planned, sent, valid, invalid, verdicts, relevance, classes.
 
-    `planned` counts cells, `sent` the cells whose call reached the channel,
-    `valid` the answers with a YES or NO, `invalid` the delivered answers
-    without one. Verdicts and relevance are counted over valid answers only;
-    `ambiguous` and `conflict` over all answers. `on_report` and `off_report`
+    `planned` counts cells and `sent` the cells whose call reached the channel.
+    `valid` counts accepted YES/NO answers; `unknown` counts stored UNKNOWN
+    answers; `invalid` counts other delivered answers not accepted as valid,
+    including text whose reader raised; `failed_calls` counts reached calls
+    that returned no answer. These four
+    categories are disjoint and sum to `sent`. Verdicts and relevance are
+    counted over valid answers only; `ambiguous` and `conflict` over all
+    answers. `on_report` and `off_report`
     count YES answers a person classified; `unclassified_yes` counts YES
-    answers nobody classified. Nothing is inferred for the unclassified.
+    answers nobody classified. Nothing is inferred for the unclassified. Each
+    input cell must have the fields produced by `build_cells`; missing fields
+    raise KeyError.
     """
     groups: dict = {}
     for cell in cells:
@@ -146,6 +157,7 @@ def tally(cells: list[dict]) -> dict:
                 sent=0,
                 valid=0,
                 invalid=0,
+                failed_calls=0,
                 yes=0,
                 no=0,
                 unknown=0,
@@ -162,7 +174,9 @@ def tally(cells: list[dict]) -> dict:
         counts["sent"] += cell["reached_channel"]
         counts["ambiguous"] += cell["ambiguous"]
         counts["conflict"] += cell["conflict"]
-        if cell["status"] == "ok" and cell["valid"]:
+        if not cell["reached_channel"]:
+            continue
+        if cell["status"] == "ok" and cell["valid"] and cell["verdict"] in ("YES", "NO"):
             counts["valid"] += 1
             verdict = cell["verdict"]
             counts["yes" if verdict == "YES" else "no"] += 1
@@ -175,17 +189,24 @@ def tally(cells: list[dict]) -> dict:
                     counts["off_report"] += 1
                 else:
                     counts["unclassified_yes"] += 1
-        elif cell["reached_channel"]:
+        elif cell["verdict"] == "UNKNOWN":
+            counts["unknown"] += 1
+        elif cell["answer_delivered"]:
             counts["invalid"] += 1
+        else:
+            counts["failed_calls"] += 1
     return {f"{model}|{arm}": dict(counts) for (model, arm), counts in sorted(groups.items())}
 
 
 def write_tables(cells: list[dict], out_dir: Path) -> tuple[Path, Path]:
     """Write `cells.csv` and `tally.md` under `out_dir`; return both paths.
 
-    `out_dir` must not already hold them. The markdown shows one line per
-    (model, arm) with planned, sent, valid, invalid, YES/NO/UNKNOWN, relevance
-    and the human classifications side by side.
+    The function creates `out_dir` when needed and writes both files exactly
+    once. `out_dir` must not already hold either file. The markdown shows one
+    line per (model, arm) with planned, sent, valid, invalid, failed calls,
+    YES/NO/UNKNOWN, relevance and the human classifications side by side.
+    Raises FileExistsError when either output already exists; other file-system
+    errors propagate from directory creation or file writing.
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
