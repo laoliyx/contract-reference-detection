@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent
 STALE_DAYS = 7
 PROFILE_DIR = ROOT / "src" / "contract_reference_detection" / "detection" / "prompts"
 PROFILE_FILES = ("prompt.md", "profile.json", "README.md")
+MAX_FILE_KB = 500
 
 
 def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
@@ -92,6 +93,20 @@ def check_ruff() -> list[str]:
     return problems
 
 
+def check_large_files() -> list[str]:
+    """Return a failure line for every tracked or staged file above MAX_FILE_KB.
+
+    Datasets, model weights and environments stay outside Git; this catches them
+    before a pull request can merge, since CI runs this check.
+    """
+    oversized = []
+    for name in filter(None, run_git("ls-files", "-z").split("\0")):
+        path = ROOT / name
+        if path.is_file() and path.stat().st_size > MAX_FILE_KB * 1024:
+            oversized.append(f"{name} ({path.stat().st_size // 1024} KB, limit {MAX_FILE_KB} KB)")
+    return oversized
+
+
 def check_branches() -> list[str]:
     """Return a warning for each local branch that is merged or stale.
 
@@ -159,7 +174,12 @@ def main() -> int:
     FAIL lines must be fixed before a task is called done. WARN lines are
     cleanup suggestions and never fail the run.
     """
-    hard = [("working tree", check_tree), ("pre-commit hook", check_hook), ("ruff", check_ruff)]
+    hard = [
+        ("working tree", check_tree),
+        ("pre-commit hook", check_hook),
+        ("ruff", check_ruff),
+        ("large files", check_large_files),
+    ]
     soft = [
         ("branches", check_branches),
         ("worktrees", check_worktrees),
