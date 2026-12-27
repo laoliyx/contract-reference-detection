@@ -2,11 +2,13 @@
 
 Exit code 0 means every hard check passed. Warnings never fail the run; they
 list cleanup that is safe to do. Hard checks: clean working tree, pre-commit
-hook installed, ruff lint and format clean over the whole tree.
+hook installed, ruff lint and format clean over the whole tree, no file over
+500 KB, no secret-looking name or key-like string, complete prompt profiles.
 
 Usage:  python check.py [--skip-hook]    --skip-hook is for CI, which never commits
 """
 
+import re
 import subprocess
 import sys
 import time
@@ -17,6 +19,14 @@ STALE_DAYS = 7
 PROFILE_DIR = ROOT / "src" / "contract_reference_detection" / "detection" / "prompts"
 PROFILE_FILES = ("prompt.md", "profile.json", "README.md")
 MAX_FILE_KB = 500
+SECRET_NAME = re.compile(
+    r"(^|/)(\.env(\..*)?|[^/]*(secret|credential|passwd|password|private_?key|id_rsa)[^/]*|[^/]*\.(pem|key|p12|pfx))$",
+    re.I,
+)
+SECRET_TEXT = re.compile(
+    r"(sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}"
+    r"|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
+)
 
 
 def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
@@ -149,23 +159,55 @@ def check_worktrees() -> list[str]:
     return warnings
 
 
+def check_profiles_present() -> list[str]:
+    """Warn while no prompts directory is packaged; frozen profiles arrive with step 11."""
+    if not PROFILE_DIR.is_dir():
+        return ["no packaged prompt profiles yet (frozen profiles arrive with step 11)"]
+    return []
+
+
 def check_profiles() -> list[str]:
-    """Return a warning for each prompt profile that lacks a required file.
+    """Return a failure line for each packaged profile that lacks a required file.
 
     A frozen prompt is only reproducible when its words, its manifest and its
     change note travel together. Nothing is checked before the prompts
-    directory exists.
+    directory exists; an existing directory with no profile fails.
     """
     if not PROFILE_DIR.is_dir():
         return []
-    warnings = []
-    for profile in sorted(PROFILE_DIR.iterdir()):
-        if not profile.is_dir():
-            continue
+    profiles = sorted(p for p in PROFILE_DIR.iterdir() if p.is_dir())
+    if not profiles:
+        return ["prompts directory holds no profile"]
+    failures = []
+    for profile in profiles:
         missing = [name for name in PROFILE_FILES if not (profile / name).is_file()]
         if missing:
-            warnings.append(f"profile '{profile.name}' is missing: {', '.join(missing)}")
-    return warnings
+            failures.append(f"profile '{profile.name}' is missing: {', '.join(missing)}")
+    return failures
+
+
+def check_secrets() -> list[str]:
+    """Return a failure line for every tracked file with a secret-looking name or content.
+
+    Names such as `.env`, `id_rsa`, `*.pem` or anything containing secret,
+    credential or password fail by name; text containing a recognised key
+    format fails by content. Files over 2 MB are not read.
+    """
+    findings = []
+    for name in filter(None, run_git("ls-files", "-z").split("\0")):
+        if SECRET_NAME.search(name):
+            findings.append(f"{name}: name looks like a secret file")
+            continue
+        path = ROOT / name
+        if not path.is_file() or path.stat().st_size > 2_000_000:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        if SECRET_TEXT.search(text):
+            findings.append(f"{name}: contains a key-like string")
+    return findings
 
 
 def main() -> int:
@@ -179,11 +221,13 @@ def main() -> int:
         ("pre-commit hook", check_hook),
         ("ruff", check_ruff),
         ("large files", check_large_files),
+        ("secrets", check_secrets),
+        ("prompt profiles", check_profiles),
     ]
     soft = [
         ("branches", check_branches),
         ("worktrees", check_worktrees),
-        ("prompt profiles", check_profiles),
+        ("packaged profiles", check_profiles_present),
     ]
     failures = 0
     for name, check in hard:

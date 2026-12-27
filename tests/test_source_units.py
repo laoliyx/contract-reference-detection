@@ -217,5 +217,21 @@ class EdgeCaseTests(unittest.TestCase):
         self.assertEqual(source[units[0].start : units[0].end].count("}"), 2)
 
 
+class SelfNameTests(unittest.TestCase):
+    """A unit's own name in its header is not a call (review finding I4)."""
+
+    def test_same_named_function_in_another_contract_is_not_pulled_in(self):
+        source = "contract A { function f() public { a(); } }\n"
+        source += "contract B { function f() public { b(); } }"
+        context = representations(source)["with_context"][0]
+        self.assertNotIn("b();", context)
+        self.assertNotIn("function f() public { b(); }", context)
+
+    def test_old_style_unnamed_function_is_a_fallback_member(self):
+        source = "contract C { function() external {} }"
+        members = top_members(source, contract_ranges(source)[0])
+        self.assertEqual([m["name"] for m in members], ["fallback"])
+
+
 if __name__ == "__main__":
     unittest.main()

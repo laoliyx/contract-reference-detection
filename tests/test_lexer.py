@@ -38,3 +38,12 @@ class LexerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BracketPreconditionTests(unittest.TestCase):
+    """`brackets` must be given the opening bracket (review minor)."""
+
+    def test_a_wrong_start_is_refused(self):
+        for first in (1, 9, -1):
+            with self.assertRaises(ValueError):
+                brackets(["(", ")"], "(", ")", first)

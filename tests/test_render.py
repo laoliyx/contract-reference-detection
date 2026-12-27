@@ -50,5 +50,15 @@ class PinnedTests(unittest.TestCase):
             load_pinned_text(self.root, {**self.pin, "relative_path": "../lib.sol"})
 
 
+class PinValidationTests(unittest.TestCase):
+    """A pin without both keys is refused before any file is read (review minor)."""
+
+    def test_incomplete_pin_is_a_value_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for pin in ({}, {"relative_path": "x"}, {"sha256": "0" * 64}, "not a dict"):
+                with self.assertRaises(ValueError):
+                    load_pinned_text(Path(tmp), pin)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,8 @@ def canonical(value) -> bytes:
 
     Keys are sorted and no whitespace is emitted; non-ASCII characters stay as
     they are. Raises ValueError for NaN or infinity, which have no stable JSON
-    form and must never reach a hash.
+    form and must never reach a hash, and TypeError for a value JSON cannot
+    encode or whose keys do not sort together.
     """
     text = json.dumps(
         value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False

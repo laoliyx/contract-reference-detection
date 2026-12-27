@@ -40,7 +40,7 @@ class ProfileTests(unittest.TestCase):
             profile_files("nope", root=self.root)
         with self.assertRaises(ValueError):
             profile_manifest("broken", root=self.root)
-        for name in ("", "../p1", "a/b"):
+        for name in ("", "../p1", "a/b", "C:foo", "a\\b"):
             with self.assertRaises(ValueError):
                 profile_dir(name, root=self.root)
         self.assertEqual(profile_dir("p1", root=self.root), self.root / "p1")

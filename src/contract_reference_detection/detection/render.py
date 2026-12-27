@@ -33,10 +33,13 @@ def numbered_lines(text: str, start: int, end: int) -> str:
 def load_pinned_text(root: Path, pin: dict) -> str:
     """Read one UTF-8 file under `root` and verify its bytes against `pin`.
 
-    `pin` holds `relative_path` and `sha256`. Raises ValueError when the path
-    escapes `root`, the file is missing, or the bytes no longer match the pin.
+    `pin` holds `relative_path` and `sha256`. Raises ValueError when a key is
+    missing, the path escapes `root`, the file is missing, or the bytes no
+    longer match the pin.
     Decodes with `utf-8-sig`, so a leading BOM never reaches a prompt.
     """
+    if not isinstance(pin, dict) or "relative_path" not in pin or "sha256" not in pin:
+        raise ValueError("A pin needs relative_path and sha256")
     root = Path(root).resolve()
     path = (root / pin["relative_path"]).resolve()
     if not path.is_relative_to(root) or not path.is_file():

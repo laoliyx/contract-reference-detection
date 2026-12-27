@@ -26,3 +26,18 @@ class VerdictTests(unittest.TestCase):
         self.assertIsNone(read_verdict("Reference relevant: yes").verdict)
         self.assertIsNone(read_verdict("").verdict)
         self.assertEqual(read_verdict("Reference relevant: yes\nUNKNOWN").verdict, "UNKNOWN")
+
+
+class FrozenEdgeCasesTests(unittest.TestCase):
+    """The frozen v9 rule's accepted edge cases, pinned so a change is deliberate."""
+
+    def test_a_word_starting_with_no_reads_as_no(self):
+        answer = read_verdict("Reference relevant: nonsense\nNO")
+        self.assertEqual((answer.reference_relevant, answer.verdict), (False, "NO"))
+
+    def test_whitespace_may_cross_a_newline_and_swallow_the_verdict(self):
+        answer = read_verdict("Reference relevant:\nYES")
+        self.assertEqual((answer.reference_relevant, answer.verdict), (True, None))
+
+    def test_the_last_verdict_token_wins(self):
+        self.assertEqual(read_verdict("YES or NO").verdict, "NO")

@@ -36,8 +36,11 @@ def line_starts(source: str) -> list[int]:
 def brackets(parts: list[str], opening: str, closing: str, first: int) -> int:
     """Return the index in `parts` that closes the bracket opened at `first`.
 
-    Raises ValueError when the bracket never closes.
+    `parts[first]` must be the opening bracket. Raises ValueError when it is
+    not, or when the bracket never closes.
     """
+    if not 0 <= first < len(parts) or parts[first] != opening:
+        raise ValueError("first must index the opening bracket")
     depth = 0
     for index in range(first, len(parts)):
         value = parts[index]

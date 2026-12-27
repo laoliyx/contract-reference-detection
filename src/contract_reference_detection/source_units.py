@@ -194,7 +194,10 @@ def functions(source: str, source_sha256: str) -> list[dict]:
 
 
 def enclosing(rows: list[dict], line: int) -> dict | None:
-    """Return the single function row whose span contains `line`, or None when ambiguous."""
+    """Return the single function row whose span contains `line`.
+
+    Returns None when no row contains the line, or when more than one does.
+    """
     matches = [row for row in rows if row["start"] <= line <= row["end"]]
     return matches[0] if len(matches) == 1 else None
 
@@ -229,7 +232,7 @@ def top_members(source: str, bounds: tuple[str, int, int]) -> list[dict]:
         if leading in UNNAMED_CALLABLES:
             symbol = leading
         elif leading in CALLABLE_KEYWORDS | NAMED_DECLARATION_KEYWORDS and len(header) > 1:
-            symbol = header[1]
+            symbol = "fallback" if header[1] == "(" else header[1]
         elif leading not in {"using", "import"} and header:
             before_value = header[: header.index("=")] if "=" in header else header
             symbol = before_value[-1]
@@ -295,10 +298,12 @@ def representations(
     """Return each callable as plain text and as text with its same-file context.
 
     `selected` limits the output to those units. `share_declarations` emits the
-    non-callable declarations (state, events, structs) only before the first
-    unit instead of before every one. The `with_context` text for a unit is
-    the declarations, then the unit, then every same-file callable it calls by
-    name. Output is in source order.
+    declarations only before the first unit instead of before every one. The
+    declarations are every character outside the callable units: pragmas,
+    contract headers and closing braces, state variables, events, structs.
+    The `with_context` text for a unit is the declarations, then the unit, then
+    every other same-file callable whose name appears before a `(` in the unit,
+    the unit's own name excluded. Output is in source order.
     """
     units = declaration_units(source)
     if not units:
@@ -321,6 +326,7 @@ def representations(
             continue
         tokens = [item.group() for item in lexemes(code)]
         called = {a for a, b in zip(tokens, tokens[1:]) if b == "("}
+        called.discard(unit.symbol)  # the header names the unit itself; it is not a call
         direct = [
             helper
             for name, helpers in by_symbol.items()

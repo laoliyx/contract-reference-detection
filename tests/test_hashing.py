@@ -23,3 +23,11 @@ class HashingTests(unittest.TestCase):
         for bad in (float("nan"), float("inf"), float("-inf")):
             with self.assertRaises(ValueError):
                 digest({"x": bad})
+
+
+class TypeErrorTests(unittest.TestCase):
+    """Values JSON cannot encode are refused by type (review minor)."""
+
+    def test_unencodable_value_raises_type_error(self):
+        with self.assertRaises(TypeError):
+            canonical({"a": object()})
