@@ -8,6 +8,8 @@ from pathlib import Path
 from contract_reference_detection.execution.channel import load_registered_adapter
 
 ADAPTER_LINES = [
+    "import sys",
+    "sys.path.insert(0, 'Z:/nowhere')",
     "from transport_helper import LABEL",
     "from contract_reference_detection.execution.delivery import Delivery",
     "",
@@ -23,7 +25,7 @@ HELPER = 'LABEL = "Reference relevant: yes\\n"\n'
 class ChannelTests(unittest.TestCase):
     """The adapter is loaded by path, with its sibling modules importable; no connection is made."""
 
-    def test_loads_adapter_and_its_sibling_module(self):
+    def test_adapter_path_changes_are_undone_even_when_it_inserts_at_the_front(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "adapter.py").write_text("\n".join(ADAPTER_LINES), encoding="utf-8")

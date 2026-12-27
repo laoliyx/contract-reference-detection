@@ -9,7 +9,15 @@ import json
 
 from ..hashing import canonical
 
-REASONING = {"thinking", "redacted_thinking", "thinking_delta", "signature_delta"}
+REASONING = {
+    "thinking",
+    "redacted_thinking",
+    "thinking_delta",
+    "signature_delta",
+    "reasoning",
+    "reasoning_text",
+}
+REMOVED_FIELDS = {"reasoning_content", "thinking", "signature", "reasoning", "reasoning_text"}
 
 
 def parse_response(raw: bytes) -> dict:
@@ -76,11 +84,7 @@ def redact(value):
         return value
     if value.get("type") in REASONING:
         return {"type": value["type"], "redacted": True}
-    return {
-        name: redact(item)
-        for name, item in value.items()
-        if name not in {"reasoning_content", "thinking", "signature"}
-    }
+    return {name: redact(item) for name, item in value.items() if name not in REMOVED_FIELDS}
 
 
 def found_thinking(value) -> bool:
@@ -90,6 +94,7 @@ def found_thinking(value) -> bool:
     return isinstance(value, dict) and (
         value.get("type") in REASONING
         or bool(value.get("reasoning_content"))
+        or bool(value.get("reasoning"))
         or any(found_thinking(item) for item in value.values())
     )
 
@@ -97,9 +102,10 @@ def found_thinking(value) -> bool:
 def redacted_evidence(raw: bytes) -> tuple[bytes, str | None, bool]:
     """Return `(redacted evidence bytes, response id, thinking seen)` for JSON or SSE bytes.
 
-    Raises ValueError when a JSON body or an event is not an object, or when one
-    stream carries two different message identities.
+    A leading UTF-8 BOM is removed first. Raises ValueError when a JSON body or
+    an event is not an object, or when one stream carries two message identities.
     """
+    raw = raw.removeprefix(b"\xef\xbb\xbf")
     if raw.lstrip().startswith(b"{"):
         value = json.loads(raw)
         if not isinstance(value, dict):

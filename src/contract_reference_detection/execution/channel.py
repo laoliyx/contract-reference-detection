@@ -26,10 +26,12 @@ def load_registered_adapter(channel_file: Path) -> dict:
     """Run the adapter module at `channel_file` and return its namespace (no connection is opened).
 
     The adapter's own directory is put on `sys.path` for the duration of the
-    load so its sibling transport module imports normally.
+    load so its sibling transport module imports normally; `sys.path` is then
+    restored as a whole, whatever the adapter did to it.
     """
+    saved = list(sys.path)
     sys.path.insert(0, str(channel_file.parent))
     try:
         return runpy.run_path(str(channel_file))
     finally:
-        sys.path.pop(0)
+        sys.path[:] = saved
