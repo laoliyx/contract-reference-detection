@@ -17,3 +17,6 @@ dev = ["ruff>=0.8", "pre-commit>=4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"contract_reference_detection.detection" = ["prompts/*/*"]

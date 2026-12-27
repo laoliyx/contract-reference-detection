@@ -1,9 +1,14 @@
 """Read the model's answer. Readers are registered by name; a profile names one in `profile.json`.
 
-The verdict reader follows the frozen v9 rule: the first `Reference relevant:
-yes|no` line (any case) sets relevance, and the verdict is the last uppercase
-YES, NO or UNKNOWN token after that line, or in the whole text when the line
-is absent.
+The verdict reader follows the frozen v9 rule exactly as the archived batch
+scripts applied it: the first `Reference relevant:` followed by optional
+whitespace and `yes` or `no` (any case, no word boundary) sets relevance,
+and the verdict is the last uppercase YES, NO or UNKNOWN token after that
+match, or in the whole text when there is no match. Consequences that the
+frozen rule accepts and this reader preserves: a word starting with `no`
+reads as `no`; whitespace may run across a newline; a reply that says both
+YES and NO yields the last one. A stricter reader would be a new registered
+name, never an edit of this one.
 """
 
 import re

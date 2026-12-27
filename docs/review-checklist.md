@@ -15,7 +15,7 @@ answered with reasoning and evidence, not ignored.
 5. The request body is archived before the call. `execution.runner.receive` writes `request_body.json` first and never overwrites.
 6. Counts are kept apart: cells, calls, retries. A tally that merges them is wrong even when its arithmetic is right.
 7. Every function and method has an English docstring that states what it does; ruff checks presence, review checks truth.
-8. The repository holds no research-workspace path, key, token, provider code or dataset. `check.py` fails on paths over 500 KB and on uncommitted secrets by name; the reviewer reads the diff.
+8. The repository holds no research-workspace path, key, token, provider code or dataset. `check.py` fails on any tracked file over 500 KB, on a secret-looking file name, and on a recognised key format inside a tracked file; the reviewer reads the diff for everything else.
 
 ## Engineering rules
 

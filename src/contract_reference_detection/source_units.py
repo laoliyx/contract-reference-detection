@@ -194,7 +194,10 @@ def functions(source: str, source_sha256: str) -> list[dict]:
 
 
 def enclosing(rows: list[dict], line: int) -> dict | None:
-    """Return the single function row whose span contains `line`, or None when ambiguous."""
+    """Return the single function row whose span contains `line`.
+
+    Returns None when no row contains the line, or when more than one does.
+    """
     matches = [row for row in rows if row["start"] <= line <= row["end"]]
     return matches[0] if len(matches) == 1 else None
 
@@ -229,7 +232,7 @@ def top_members(source: str, bounds: tuple[str, int, int]) -> list[dict]:
         if leading in UNNAMED_CALLABLES:
             symbol = leading
         elif leading in CALLABLE_KEYWORDS | NAMED_DECLARATION_KEYWORDS and len(header) > 1:
-            symbol = header[1]
+            symbol = "fallback" if header[1] == "(" else header[1]
         elif leading not in {"using", "import"} and header:
             before_value = header[: header.index("=")] if "=" in header else header
             symbol = before_value[-1]
@@ -295,10 +298,14 @@ def representations(
     """Return each callable as plain text and as text with its same-file context.
 
     `selected` limits the output to those units. `share_declarations` emits the
-    non-callable declarations (state, events, structs) only before the first
-    unit instead of before every one. The `with_context` text for a unit is
-    the declarations, then the unit, then every same-file callable it calls by
-    name. Output is in source order.
+    declarations only before the first unit instead of before every one. The
+    declarations are all non-callable text (pragmas, contract headers and
+    closing braces, state variables, events, structs), each gap stripped of
+    surrounding whitespace, empty gaps dropped, joined with newlines.
+    The `with_context` text for a unit is the declarations, then the unit, then
+    every other same-file callable whose name appears before a `(` in the unit;
+    only the name at the declaration site is skipped, so `super.f()` or
+    `this.f()` still count. Output is in source order.
     """
     units = declaration_units(source)
     if not units:
@@ -320,7 +327,13 @@ def representations(
         if selected is not None and unit not in selected:
             continue
         tokens = [item.group() for item in lexemes(code)]
-        called = {a for a, b in zip(tokens, tokens[1:]) if b == "("}
+        named = len(tokens) > 2 and tokens[2] == "(" and IDENTIFIER.fullmatch(tokens[1])
+        declaration = 1 if named else (0 if len(tokens) > 1 and tokens[1] == "(" else None)
+        called = {
+            a
+            for i, (a, b) in enumerate(zip(tokens, tokens[1:]))
+            if b == "(" and i != declaration  # the declaration's own name is not a call
+        }
         direct = [
             helper
             for name, helpers in by_symbol.items()

@@ -158,5 +158,34 @@ class EndToEndTests(unittest.TestCase):
             syntax_rerank("x", [], self.bytes, self.index)
 
 
+class InputValidationTests(unittest.TestCase):
+    """Malformed inputs are refused, never silently ranked empty (review minors)."""
+
+    def test_a_generator_of_eligible_ids_is_ranked(self):
+        ranks, scores = lexical_ranks(
+            iter(["a", "b"]), {"g": 1.0}, {"a": {"g": 1.0}, "b": {"g": 1.0}}
+        )
+        self.assertEqual(ranks, {"a": 1, "b": 1})
+
+    def test_unknown_ids_are_value_errors(self):
+        with self.assertRaises(ValueError):
+            lexical_ranks(["a", "zz"], {"g": 1.0}, {"a": {"g": 1.0}})
+        with self.assertRaises(ValueError):
+            fused_selection(["r1", "zz"], {}, {"r1": 100})
+
+    def test_a_bare_string_per_reference_is_refused(self):
+        with self.assertRaises(ValueError):
+            syntax_index({"r_a": "function a() {}"})
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class EmptyInputTests(unittest.TestCase):
+    """Empty inputs are named errors, not IndexError or min() failures."""
+
+    def test_fusion_without_candidates_is_a_named_error(self):
+        with self.assertRaises(ValueError):
+            fused_selection([], {}, {"r1": 100})
+        self.assertEqual(fused_selection(["r1", "r2"], {}, {"r1": 100, "r2": 5000})[0], "r1")

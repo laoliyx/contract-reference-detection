@@ -96,8 +96,13 @@ def lexical_ranks(
     Returns `(ranks, scores)`. Scores are rounded to 12 places so exact ties
     are exact. References with a non-positive score receive no rank. Equal
     scores share one rank and the next distinct score jumps to its position
-    (1, 1, 3).
+    (1, 1, 3). Raises ValueError when an eligible id is missing from
+    `reference_weights`.
     """
+    eligible = list(eligible)
+    missing = [rid for rid in eligible if rid not in reference_weights]
+    if missing:
+        raise ValueError(f"reference_weights lacks {missing[0]!r}")
     scores = {
         rid: round(
             fsum(value * reference_weights[rid].get(gram, 0) for gram, value in query.items()), 12
@@ -125,8 +130,10 @@ def fused_selection(
     A candidate `rid` at cosine place `i` contributes `1 / (RRF_OFFSET + i)`
     plus `1 / (RRF_OFFSET + lexical_order[rid])` when it has a syntax rank.
     Eligible are candidates with `5 * |bytes - bytes_of_original_top| <= bytes_of_original_top`
-    (within 20 percent). Returns `(rid, cosine_place, fused_score, eligible_count)`; ties go
-    to the better cosine place, then the smaller id.
+    (within 20 percent). Returns `(rid, cosine_place, fused_score,
+    eligible_count)`; ties go to the better cosine place, then the smaller
+    id. Raises ValueError when `original` is empty, when an id is missing
+    from `appendix_bytes`, or when no candidate is within the size rule.
     """
 
     def fused(place: int, rid: str) -> Fraction:
@@ -136,12 +143,19 @@ def fused_selection(
             value += Fraction(1, RRF_OFFSET + lexical_order[rid])
         return value
 
+    if not original:
+        raise ValueError("Fusion needs at least one candidate")
+    absent = [rid for rid in original if rid not in appendix_bytes]
+    if absent:
+        raise ValueError(f"appendix_bytes lacks {absent[0]!r}")
     baseline_size = appendix_bytes[original[0]]
     eligible = [
         (rid, i, fused(i, rid))
         for i, rid in enumerate(original, start=1)
         if 5 * abs(appendix_bytes[rid] - baseline_size) <= baseline_size
     ]
+    if not eligible:
+        raise ValueError("No candidate lies within 20 percent of the original top's size")
     rid, place, score = min(eligible, key=lambda row: (-row[2], row[1], row[0]))
     return rid, place, score, len(eligible)
 
@@ -186,10 +200,16 @@ def cosine_rank(
 def syntax_index(reference_units: dict[str, Iterable[str]]) -> tuple[dict, dict[str, dict]]:
     """Fit the TF-IDF transform on a reference pool.
 
-    `reference_units` maps a reference id to its declaration texts. Returns
-    `(idf, weights)` where `weights[rid]` are that reference's unit-length
-    trigram weights.
+    `reference_units` maps a reference id to a sequence of declaration texts;
+    a bare string is refused with ValueError because it would be read one
+    character at a time. Returns `(idf, weights)` where `weights[rid]` are that
+    reference's unit-length trigram weights.
     """
+    for rid, units in reference_units.items():
+        if isinstance(units, str):
+            raise ValueError(
+                f"reference {rid!r} must hold a sequence of declarations, not one string"
+            )
     counts = {rid: window_counts(units) for rid, units in reference_units.items()}
     idf = document_frequency(counts)
     return idf, {rid: term_weights(counter, idf) for rid, counter in counts.items()}

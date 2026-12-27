@@ -46,6 +46,8 @@ class GoldenProfileTests(unittest.TestCase):
     """Pinned digests for packaged profiles, and a self-check of the mechanism."""
 
     def test_packaged_profiles_match_their_golden_digest(self):
+        if not packaged_profiles():
+            self.skipTest("no packaged prompt profiles yet; frozen profiles arrive with step 11")
         for directory in packaged_profiles():
             golden_path = directory / "golden.json"
             if not golden_path.is_file():

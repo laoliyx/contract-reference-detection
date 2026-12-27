@@ -40,7 +40,7 @@ class ProfileTests(unittest.TestCase):
             profile_files("nope", root=self.root)
         with self.assertRaises(ValueError):
             profile_manifest("broken", root=self.root)
-        for name in ("", "../p1", "a/b"):
+        for name in ("", "../p1", "a/b", "C:foo", "a\\b"):
             with self.assertRaises(ValueError):
                 profile_dir(name, root=self.root)
         self.assertEqual(profile_dir("p1", root=self.root), self.root / "p1")
@@ -48,3 +48,14 @@ class ProfileTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NameShapeTests(unittest.TestCase):
+    """Whitespace, trailing-dot and root-aliasing names are refused."""
+
+    def test_refuses_whitespace_dot_and_aliased_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in (" ", " .", "...", "p1.", "p1 ", " p1"):
+                with self.assertRaises(ValueError):
+                    profile_dir(name, root=root)

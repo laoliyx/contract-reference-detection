@@ -69,5 +69,47 @@ class BuildTests(unittest.TestCase):
             build("p_bad", {"target": [ITEM], "reference": []}, root=self.root)
 
 
+class OptionAndSlotValidationTests(unittest.TestCase):
+    """Renderer options and slots are validated; nothing is coerced (review minor)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "p").mkdir()
+        (self.root / "p" / "prompt.md").write_bytes(b"Audit {target}.")
+        self.manifest = self.root / "p" / "profile.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_manifest(self, manifest):
+        """Write profile.json for the synthetic profile."""
+        self.manifest.write_bytes(json.dumps(manifest).encode("utf-8"))
+
+    def test_unknown_or_mistyped_options_are_refused(self):
+        for options in ({"labels": "false"}, {"labels": 1}, {"label": True}, {"labels": "NaN"}):
+            self.write_manifest(
+                {"channel": "user", "layout": "numbered", "options": options, "answer": "verdict"}
+            )
+            with self.assertRaises(ValueError):
+                build("p", {"target": [ITEM]}, root=self.root)
+        self.write_manifest(
+            {
+                "channel": "user",
+                "layout": "numbered",
+                "options": {"labels": True},
+                "answer": "verdict",
+            }
+        )
+        self.assertIn("[function withdraw", build("p", {"target": [ITEM]}, root=self.root).text)
+
+    def test_a_slot_that_is_not_a_list_of_items_names_the_slot(self):
+        self.write_manifest({"channel": "user", "layout": "numbered", "answer": "verdict"})
+        with self.assertRaisesRegex(ValueError, "target"):
+            build("p", {"target": "not a list"}, root=self.root)
+        with self.assertRaisesRegex(ValueError, "target"):
+            build("p", {"target": ["not an item"]}, root=self.root)
+
+
 if __name__ == "__main__":
     unittest.main()

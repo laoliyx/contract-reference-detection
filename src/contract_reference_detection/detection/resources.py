@@ -16,16 +16,26 @@ REQUIRED = ("prompt.md", "profile.json")
 
 
 def profile_dir(name: str, *, root: Path | None = None) -> Path:
-    """Return the directory of profile `name` under `root` (default: the packaged prompts).
+    r"""Return the directory of profile `name` under `root` (default: the packaged prompts).
 
-    Raises ValueError when the name is empty or contains a path separator, or
-    when no such directory exists.
+    The name may not contain `/`, `\` or `:`, may not start or end with
+    whitespace or end with a dot, and must resolve to a direct child of
+    `root`, so a drive-relative or whitespace name cannot escape or alias.
+    Raises ValueError otherwise, or when no such directory exists.
     """
-    if not name or "/" in name or "\\" in name or name in (".", ".."):
+    if (
+        not name.strip()
+        or any(mark in name for mark in ("/", "\\", ":"))
+        or name != name.strip()
+        or name.endswith(".")
+    ):
         raise ValueError(f"Invalid prompt profile name: {name!r}")
     if root is None:
         root = Path(str(files("contract_reference_detection.detection").joinpath("prompts")))
-    directory = Path(root) / name
+    base = Path(root).resolve()
+    directory = (base / name).resolve()
+    if directory.parent != base:
+        raise ValueError(f"Invalid prompt profile name: {name!r}")
     if not directory.is_dir():
         raise ValueError(f"Unknown prompt profile: {name}")
     return directory

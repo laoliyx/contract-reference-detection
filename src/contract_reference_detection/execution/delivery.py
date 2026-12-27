@@ -71,7 +71,13 @@ class DeliveryGate:
     def _terminal(
         self, model: str, status: str, reason=None, *, stop_model: bool = False
     ) -> Decision:
-        """Count one terminal receipt for `model` and apply the run thresholds, under the lock."""
+        """Count one terminal receipt for `model` and apply the run thresholds, under the lock.
+
+        The archived rule counts every receipt that reaches this method,
+        service failures and invalid outputs included, as the denominator of
+        the truncation rate; identity mismatches and duplicate ids return
+        before reaching it.
+        """
         if self._enforce_run_thresholds:
             completed = self._terminal_counts.get(model, 0) + 1
             self._terminal_counts[model] = completed
