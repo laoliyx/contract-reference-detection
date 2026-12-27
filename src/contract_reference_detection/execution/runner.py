@@ -208,7 +208,7 @@ def _receive(
         answer = None
         reader_error = type(error).__name__
         failures.append({"stage": "reader", "type": reader_error})
-    readable = answer is not None and answer.verdict is not None
+    readable = answer is not None and answer.valid
     try:
         decision = gate.check(model, needs_thinking, delivery, lambda _text: readable)
     except Exception as error:
@@ -225,7 +225,6 @@ def _receive(
         except Exception as error:
             failures.append({"stage": "evidence", "type": type(error).__name__})
     failure = failures[0] if failures else None
-    accepted = decision.status == "ok"
     text = delivery.text
     answer_sha = sha256(text.encode()).hexdigest() if text is not None else None
     receipt = {
@@ -243,7 +242,7 @@ def _receive(
         "reached_channel": reached_channel,
         "decision": asdict(decision),
         "answer_text_sha256": answer_sha,
-        "answer": asdict(answer) if accepted and answer is not None else None,
+        "answer": asdict(answer) if answer is not None else None,
     }
     write_json(archive / "receipt.json", receipt)
     if evidence:
