@@ -378,6 +378,23 @@ class RoundTwoTests(unittest.TestCase):
             receipt = receive(channel, "m", body(), DeliveryGate(), read_verdict, archive=archive)
             self.assertIsNone(receipt["failure"])
 
+    def test_a_post_call_failure_is_still_counted_as_sent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "run"
+            nan = body()
+            nan["messages"] = [{"role": "user", "content": float("nan")}]
+            jobs = [
+                {"slot_id": "s0", "model": "m", "body": nan, "reader": read_verdict},
+                job("s1", "m"),
+            ]
+            summary = run_batch(FakeChannel(lambda b: good()), jobs, output, workers_per_model=1)
+            self.assertEqual(summary["sent"], 1)
+            self.assertEqual(summary["terminal_states"].get("not_sent"), 1)
+            rows = [
+                json.loads(line) for line in (output / "terminal.jsonl").read_text().splitlines()
+            ]
+            self.assertTrue(rows[0]["receipt"]["reached_channel"])
+
 
 if __name__ == "__main__":
     unittest.main()

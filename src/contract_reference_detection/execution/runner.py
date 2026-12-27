@@ -137,6 +137,40 @@ def receive(
     archive: Path,
     needs_thinking: bool = True,
 ) -> dict:
+    """Validate the body, then run `_receive`; a failure after validation becomes a failed receipt.
+
+    The failed receipt says whether the call had already reached the channel,
+    so a run never counts a made call as not sent. A body that fails
+    `validate_body` raises ValueError before anything is written.
+    """
+    validate_body(body)
+    state = {"reached": False}
+    try:
+        return _receive(
+            channel,
+            model,
+            body,
+            gate,
+            reader,
+            archive=archive,
+            needs_thinking=needs_thinking,
+            state=state,
+        )
+    except Exception as error:
+        return _failed_receipt(error, reached=state["reached"])
+
+
+def _receive(
+    channel: Channel,
+    model: str,
+    body: dict,
+    gate: DeliveryGate,
+    reader,
+    *,
+    archive: Path,
+    needs_thinking: bool,
+    state: dict,
+) -> dict:
     """Send one body (archived first), parse the reply with `reader`, return the receipt.
 
     The body is validated before anything is written, `request_body.json` is
@@ -150,7 +184,6 @@ def receive(
     handed to the channel. A reader or gate exception also stops the batch,
     because it is not a provider failure.
     """
-    validate_body(body)
     archive = Path(archive)
     archive.mkdir(parents=True, exist_ok=True)
     write_json(archive / "request_body.json", body)
@@ -161,7 +194,7 @@ def receive(
     delivery = Delivery(None, None, None, False, None)
     reached_channel = False
     try:
-        reached_channel = True
+        reached_channel = state["reached"] = True
         delivery, raw_evidence, metadata = channel.generate(body)
     except Exception as error:
         entry = {"stage": "generate", "type": type(error).__name__}
@@ -219,15 +252,18 @@ def receive(
     return receipt
 
 
-def _failed_receipt(error: Exception) -> dict:
-    """Return the receipt for a runner-stage exception; it stops the batch."""
+def _failed_receipt(error: Exception, *, reached: bool = False) -> dict:
+    """Return the receipt for a runner-stage exception; it stops the batch.
+
+    `reached` says whether the call had already been handed to the channel.
+    """
     kind = type(error).__name__
     decision = {"status": "failed", "reason": kind, "stop_all": True, "stop_model": False}
     return {
         "decision": decision,
         "failure": {"stage": "runner", "type": kind},
         "failures": [{"stage": "runner", "type": kind}],
-        "reached_channel": False,
+        "reached_channel": reached,
     }
 
 
