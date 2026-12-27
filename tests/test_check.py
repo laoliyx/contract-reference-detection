@@ -118,7 +118,10 @@ class SecretRuleShapeTests(unittest.TestCase):
             "AIza" + "c" * 32,
             "glpat-" + "d" * 22,
             "gho_" + "e" * 32,
-            "eyJabcdeFGHIJ.eyJklmnoPQRST.sig-nature_x",
+            "eyJ"
+            + "abcdeFGHIJ."
+            + "eyJklmnoPQRST."
+            + "sig-nature_x",  # built at run time: the source holds no key
         )
         for text in keys:
             self.assertIsNotNone(check.SECRET_TEXT.search(text), text)
