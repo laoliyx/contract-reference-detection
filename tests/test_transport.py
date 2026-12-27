@@ -66,9 +66,60 @@ class TransportTests(unittest.TestCase):
         self.assertEqual((response_id, thinking), ("resp_2", True))
         self.assertNotIn(b"secret", evidence)
 
+    def test_reasoning_fields_of_every_spelling_are_removed(self):
+        value = {"type": "reasoning", "reasoning": "secret"}
+        self.assertTrue(found_thinking(value))
+        self.assertEqual(redact(value), {"type": "reasoning", "redacted": True})
+        nested = {"a": 1, "nested": {"reasoning_text": "secret"}}
+        self.assertEqual(redact(nested), {"a": 1, "nested": {}})
+        evidence, response_id, thinking = redacted_evidence(
+            json.dumps(value | {"id": "r9"}).encode()
+        )
+        self.assertEqual((response_id, thinking), ("r9", True))
+        self.assertNotIn(b"secret", evidence)
+
+    def test_a_bom_before_the_json_body_is_tolerated(self):
+        evidence, response_id, _ = redacted_evidence(json.dumps(JSON_BODY).encode("utf-8-sig"))
+        self.assertEqual(response_id, "resp_1")
+        self.assertNotIn(b"secret", evidence)
+
     def test_two_message_identities_are_refused(self):
         with self.assertRaises(ValueError):
             redacted_evidence(SSE + b'data: {"type":"message_start","message":{"id":"resp_9"}}\n')
+
+
+class EverySpellingTests(unittest.TestCase):
+    """Each reasoning field is removed and also counted as thinking evidence."""
+
+    def test_fields_are_removed_and_detected(self):
+        for field in (
+            "thinking",
+            "reasoning",
+            "reasoning_text",
+            "redacted_thinking",
+            "reasoning_details",
+            "reasoning_content",
+            "signature",
+        ):
+            with self.subTest(field=field):
+                value = {"keep": 1, "nested": {field: "secret"}}
+                self.assertEqual(redact(value), {"keep": 1, "nested": {}})
+                self.assertTrue(found_thinking({"nested": {field: "secret"}}))
+
+    def test_types_are_marked_and_detected(self):
+        for kind in (
+            "thinking",
+            "redacted_thinking",
+            "thinking_delta",
+            "signature_delta",
+            "reasoning",
+            "reasoning_text",
+        ):
+            with self.subTest(kind=kind):
+                self.assertEqual(
+                    redact({"type": kind, "payload": "secret"}), {"type": kind, "redacted": True}
+                )
+                self.assertTrue(found_thinking({"type": kind}))
 
 
 if __name__ == "__main__":
