@@ -35,3 +35,6 @@ Read this file and `README.md` first. Run `python check.py` before saying any ta
 - Read the implementation, not the name, before stating what a function does.
 - A new dependency arrives in the same pull request as the module that needs it.
 - No keys, tokens, research-workspace paths, target labels, audit text or repair code in this repository.
+## Review
+
+- Every pull request is reviewed by a reviewer who did not write it, against `docs/review-checklist.md`, before the owner merges. Findings are posted on the pull request as Critical, Important or Minor; Critical and Important are fixed first.
