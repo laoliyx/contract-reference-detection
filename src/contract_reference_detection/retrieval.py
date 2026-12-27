@@ -96,7 +96,8 @@ def lexical_ranks(
     Returns `(ranks, scores)`. Scores are rounded to 12 places so exact ties
     are exact. References with a non-positive score receive no rank. Equal
     scores share one rank and the next distinct score jumps to its position
-    (1, 1, 3).
+    (1, 1, 3). Raises ValueError when an eligible id is missing from
+    `reference_weights`.
     """
     eligible = list(eligible)
     missing = [rid for rid in eligible if rid not in reference_weights]
@@ -129,8 +130,10 @@ def fused_selection(
     A candidate `rid` at cosine place `i` contributes `1 / (RRF_OFFSET + i)`
     plus `1 / (RRF_OFFSET + lexical_order[rid])` when it has a syntax rank.
     Eligible are candidates with `5 * |bytes - bytes_of_original_top| <= bytes_of_original_top`
-    (within 20 percent). Returns `(rid, cosine_place, fused_score, eligible_count)`; ties go
-    to the better cosine place, then the smaller id.
+    (within 20 percent). Returns `(rid, cosine_place, fused_score,
+    eligible_count)`; ties go to the better cosine place, then the smaller
+    id. Raises ValueError when `original` is empty, when an id is missing
+    from `appendix_bytes`, or when no candidate is within the size rule.
     """
 
     def fused(place: int, rid: str) -> Fraction:
@@ -140,6 +143,8 @@ def fused_selection(
             value += Fraction(1, RRF_OFFSET + lexical_order[rid])
         return value
 
+    if not original:
+        raise ValueError("Fusion needs at least one candidate")
     absent = [rid for rid in original if rid not in appendix_bytes]
     if absent:
         raise ValueError(f"appendix_bytes lacks {absent[0]!r}")
@@ -149,6 +154,8 @@ def fused_selection(
         for i, rid in enumerate(original, start=1)
         if 5 * abs(appendix_bytes[rid] - baseline_size) <= baseline_size
     ]
+    if not eligible:
+        raise ValueError("No candidate lies within 20 percent of the original top's size")
     rid, place, score = min(eligible, key=lambda row: (-row[2], row[1], row[0]))
     return rid, place, score, len(eligible)
 

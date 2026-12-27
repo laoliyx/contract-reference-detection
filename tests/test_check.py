@@ -89,3 +89,37 @@ class CheckTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecretRuleShapeTests(unittest.TestCase):
+    """The name rule targets real secret files, not any file mentioning secrets."""
+
+    def test_ordinary_names_pass_and_key_files_fail(self):
+        ordinary = ("tests/test_secrets.py", "docs/secret-handling.md", "lexer.py")
+        for name in ordinary:
+            self.assertIsNone(check.SECRET_NAME.search(name), name)
+        key_files = (
+            "id_ed25519",
+            "prod.env",
+            ".envrc",
+            "server.pem",
+            "creds.ppk",
+            "store.jks",
+            "secrets.yaml",
+            "src/secrets.py",
+        )
+        for name in key_files:
+            self.assertIsNotNone(check.SECRET_NAME.search(name), name)
+
+    def test_modern_key_prefixes_are_caught(self):
+        keys = (
+            "sk-proj-" + "a" * 24,
+            "sk-ant-" + "b" * 24,
+            "AIza" + "c" * 32,
+            "glpat-" + "d" * 22,
+            "gho_" + "e" * 32,
+            "eyJabcdeFGHIJ.eyJklmnoPQRST.sig-nature_x",
+        )
+        for text in keys:
+            self.assertIsNotNone(check.SECRET_TEXT.search(text), text)
+        self.assertIsNone(check.SECRET_TEXT.search("the tokeniser tokenises tokens"))

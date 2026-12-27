@@ -20,12 +20,19 @@ PROFILE_DIR = ROOT / "src" / "contract_reference_detection" / "detection" / "pro
 PROFILE_FILES = ("prompt.md", "profile.json", "README.md")
 MAX_FILE_KB = 500
 SECRET_NAME = re.compile(
-    r"(^|/)(\.env(\..*)?|[^/]*(secret|credential|passwd|password|private_?key|id_rsa)[^/]*|[^/]*\.(pem|key|p12|pfx))$",
+    r"(^|/)("
+    r"\.env(\..*)?|\.envrc|[^/]*\.env|"
+    r"id_(rsa|dsa|ecdsa|ed25519)|"
+    r"[^/]*\.(pem|key|p12|pfx|ppk|jks)|"
+    r"(credentials|secrets)\.[^/]+"
+    r")$",
     re.I,
 )
 SECRET_TEXT = re.compile(
-    r"(sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}"
-    r"|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
+    r"(sk-(proj-|ant-)?[A-Za-z0-9_-]{20,}|gh[porsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
+    r"|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})"
 )
 
 
@@ -189,9 +196,11 @@ def check_profiles() -> list[str]:
 def check_secrets() -> list[str]:
     """Return a failure line for every tracked file with a secret-looking name or content.
 
-    Names such as `.env`, `id_rsa`, `*.pem` or anything containing secret,
-    credential or password fail by name; text containing a recognised key
-    format fails by content. Files over 2 MB are not read.
+    Names fail when they are an environment file (`.env`, `.envrc`, `*.env`),
+    a private key file (`id_rsa`, `id_ed25519`, `*.pem`, `*.key`, `*.p12`,
+    `*.pfx`, `*.ppk`, `*.jks`) or `credentials.*`/`secrets.*`. Text fails when it
+    holds a recognised key format or a JWT; this is a baseline, not a proof.
+    Files over 2 MB are not read.
     """
     findings = []
     for name in filter(None, run_git("ls-files", "-z").split("\0")):

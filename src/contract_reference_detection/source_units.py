@@ -299,11 +299,13 @@ def representations(
 
     `selected` limits the output to those units. `share_declarations` emits the
     declarations only before the first unit instead of before every one. The
-    declarations are every character outside the callable units: pragmas,
-    contract headers and closing braces, state variables, events, structs.
+    declarations are all non-callable text (pragmas, contract headers and
+    closing braces, state variables, events, structs), each gap stripped of
+    surrounding whitespace, empty gaps dropped, joined with newlines.
     The `with_context` text for a unit is the declarations, then the unit, then
-    every other same-file callable whose name appears before a `(` in the unit,
-    the unit's own name excluded. Output is in source order.
+    every other same-file callable whose name appears before a `(` in the unit;
+    only the name at the declaration site is skipped, so `super.f()` or
+    `this.f()` still count. Output is in source order.
     """
     units = declaration_units(source)
     if not units:
@@ -325,8 +327,13 @@ def representations(
         if selected is not None and unit not in selected:
             continue
         tokens = [item.group() for item in lexemes(code)]
-        called = {a for a, b in zip(tokens, tokens[1:]) if b == "("}
-        called.discard(unit.symbol)  # the header names the unit itself; it is not a call
+        named = len(tokens) > 2 and tokens[2] == "(" and IDENTIFIER.fullmatch(tokens[1])
+        declaration = 1 if named else (0 if len(tokens) > 1 and tokens[1] == "(" else None)
+        called = {
+            a
+            for i, (a, b) in enumerate(zip(tokens, tokens[1:]))
+            if b == "(" and i != declaration  # the declaration's own name is not a call
+        }
         direct = [
             helper
             for name, helpers in by_symbol.items()

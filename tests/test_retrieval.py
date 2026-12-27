@@ -180,3 +180,12 @@ class InputValidationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EmptyInputTests(unittest.TestCase):
+    """Empty inputs are named errors, not IndexError or min() failures."""
+
+    def test_fusion_without_candidates_is_a_named_error(self):
+        with self.assertRaises(ValueError):
+            fused_selection([], {}, {"r1": 100})
+        self.assertEqual(fused_selection(["r1", "r2"], {}, {"r1": 100, "r2": 5000})[0], "r1")

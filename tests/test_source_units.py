@@ -235,3 +235,20 @@ class SelfNameTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeclarationSiteTests(unittest.TestCase):
+    """Only the declaration's own name is skipped; real same-name calls still count."""
+
+    def test_super_call_to_the_base_function_is_context(self):
+        source = "contract A { function f() public virtual { a(); } }\n"
+        source += "contract B is A { function f() public override { super.f(); } }"
+        context = representations(source)["with_context"][1]
+        self.assertIn("function f() public virtual { a(); }", context)
+
+    def test_this_call_and_cross_contract_call_still_count(self):
+        source = "contract A { function f() public { this.f(); } }\n"
+        source += "contract B { function g() public { A(addr).f(); } }"
+        contexts = representations(source)["with_context"]
+        self.assertEqual(len(contexts[0].split("function f()")), 2)
+        self.assertIn("function f() public { this.f(); }", contexts[1])
