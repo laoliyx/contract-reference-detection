@@ -88,10 +88,6 @@ class TransportTests(unittest.TestCase):
             redacted_evidence(SSE + b'data: {"type":"message_start","message":{"id":"resp_9"}}\n')
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EverySpellingTests(unittest.TestCase):
     """Each reasoning field is removed and also counted as thinking evidence."""
 
@@ -124,3 +120,7 @@ class EverySpellingTests(unittest.TestCase):
                     redact({"type": kind, "payload": "secret"}), {"type": kind, "redacted": True}
                 )
                 self.assertTrue(found_thinking({"type": kind}))
+
+
+if __name__ == "__main__":
+    unittest.main()

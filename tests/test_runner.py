@@ -279,6 +279,8 @@ class BatchTests(unittest.TestCase):
             ([job("a.", "m")], {}),
             ([job(".a", "m")], {}),
             ([job("NUL", "m")], {}),
+            ([job("NUL.txt", "m")], {}),
+            ([job("com1.log", "m")], {}),
             ([job("com1", "m")], {}),
             ([job("x" * 65, "m")], {}),
             ([job("s", "m")], {"workers_per_model": 1.5}),
@@ -302,10 +304,6 @@ class BatchTests(unittest.TestCase):
             self.assertFalse(output.exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EvidenceAndEncodingTests(unittest.TestCase):
     """Unknown evidence shapes are recorded, not dropped; encoding precedes opening."""
 
@@ -320,7 +318,7 @@ class EvidenceAndEncodingTests(unittest.TestCase):
                 read_verdict,
                 archive=archive,
             )
-            self.assertEqual(receipt["failure"], {"stage": "evidence", "type": "UnknownShape"})
+            self.assertEqual(receipt["failures"], [{"stage": "evidence", "type": "UnknownShape"}])
             self.assertEqual(receipt["decision"]["status"], "ok")
             self.assertFalse((archive / "evidence.bin").exists())
 
@@ -330,3 +328,56 @@ class EvidenceAndEncodingTests(unittest.TestCase):
             with self.assertRaises(UnicodeEncodeError):
                 write_json(path, {"a": "\ud800"})
             self.assertFalse(path.exists())
+
+
+class RoundTwoTests(unittest.TestCase):
+    """Gate exceptions, first-failure preservation, sent counts and all-reasoning streams."""
+
+    def test_gate_exception_stops_and_keeps_the_first_failure_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "slot"
+
+            def reader(text):
+                """The reader fails first."""
+                raise TypeError("reader broke")
+
+            class Gate(DeliveryGate):
+                """A gate whose check also fails."""
+
+                def check(self, *args, **kwargs):
+                    """Raise instead of classifying."""
+                    raise RuntimeError("gate broke")
+
+            channel = FakeChannel(lambda b: good())
+            receipt = receive(channel, "m", body(), Gate(), reader, archive=archive)
+            self.assertEqual(receipt["failure"]["stage"], "reader")
+            self.assertEqual([f["stage"] for f in receipt["failures"]], ["reader", "gate"])
+            self.assertTrue(receipt["decision"]["stop_all"])
+
+    def test_a_pre_call_failure_is_not_counted_as_sent_and_stops_the_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "run"
+            lone = body()
+            lone["messages"] = [{"role": "user", "content": "\ud800"}]
+            failing = {"slot_id": "s0", "model": "m", "body": lone, "reader": read_verdict}
+            jobs = [failing, job("s1", "m")]
+            summary = run_batch(FakeChannel(lambda b: good()), jobs, output, workers_per_model=1)
+            self.assertEqual(summary["sent"], 0)
+            self.assertEqual(summary["planned"], 2)
+            self.assertEqual(summary["terminal_states"].get("not_sent"), 1)
+
+    def test_an_all_reasoning_stream_is_not_an_unknown_shape(self):
+        event = {
+            "type": "content_block_delta",
+            "delta": {"type": "thinking_delta", "thinking": "s"},
+        }
+        stream = ("data: " + json.dumps(event) + "\n").encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "slot"
+            channel = FakeChannel(lambda b: (good(), stream, {}))
+            receipt = receive(channel, "m", body(), DeliveryGate(), read_verdict, archive=archive)
+            self.assertIsNone(receipt["failure"])
+
+
+if __name__ == "__main__":
+    unittest.main()

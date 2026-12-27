@@ -9,6 +9,11 @@ import json
 
 from ..hashing import canonical
 
+
+class UnknownEvidence(ValueError):
+    """Raised when evidence bytes are neither a JSON object nor an SSE `data:` stream."""
+
+
 REASONING = {
     "thinking",
     "redacted_thinking",
@@ -101,10 +106,16 @@ def found_thinking(value) -> bool:
 def redacted_evidence(raw: bytes) -> tuple[bytes, str | None, bool]:
     """Return `(redacted evidence bytes, response id, thinking seen)` for JSON or SSE bytes.
 
-    A leading UTF-8 BOM is removed first. Raises ValueError when a JSON body or
-    an event is not an object, or when one stream carries two message identities.
+    A leading UTF-8 BOM is removed first. Raises UnknownEvidence (a ValueError)
+    when the bytes are neither shape, ValueError when a JSON body or an event
+    is not an object or one stream carries two message identities. An SSE
+    stream whose events were all reasoning yields empty bytes, not an error.
     """
     raw = raw.removeprefix(b"\xef\xbb\xbf")
+    if not raw.lstrip().startswith(b"{") and not any(
+        line.startswith(b"data:") for line in raw.splitlines()
+    ):
+        raise UnknownEvidence("Evidence is neither a JSON object nor an SSE stream")
     if raw.lstrip().startswith(b"{"):
         value = json.loads(raw)
         if not isinstance(value, dict):

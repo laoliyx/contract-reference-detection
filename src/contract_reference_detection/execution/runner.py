@@ -24,7 +24,7 @@ from ..detection.request import Request
 from ..hashing import digest
 from .channel import Channel
 from .delivery import Decision, Delivery, DeliveryGate
-from .transport import redacted_evidence
+from .transport import UnknownEvidence, redacted_evidence
 
 SLOT_ID = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?\Z")
 SLOT_ID_MAX = 64
@@ -52,15 +52,15 @@ def valid_slot_id(slot_id) -> bool:
     """Return True when `slot_id` is a safe directory name on every platform.
 
     A plain name of up to 64 characters: letters, digits, `_`, `-`, `.`; it may
-    not start or end with a dot, contain `..`, or be a Windows device name
-    such as `NUL` or `COM1` (case-insensitive).
+    not start or end with a dot, contain `..`, or have a Windows device name
+    such as `NUL` or `COM1` as its stem before the first dot (case-insensitive).
     """
     return (
         isinstance(slot_id, str)
         and len(slot_id) <= SLOT_ID_MAX
         and bool(SLOT_ID.fullmatch(slot_id))
         and ".." not in slot_id
-        and slot_id.upper() not in RESERVED_NAMES
+        and slot_id.upper().split(".", 1)[0] not in RESERVED_NAMES
     )
 
 
@@ -143,39 +143,43 @@ def receive(
     written before the call and never overwritten, `receipt.json` follows the
     call, and `evidence.bin` is written last and only after redaction. Any
     exception from the channel or from evidence handling becomes a receipt
-    whose `failure` names the stage (`generate`, `reader`, `gate`, `evidence`)
-    and the exception type; evidence of an unknown shape is recorded as
-    `UnknownShape` and not written; raw evidence is never written unredacted.
-    A reader or gate exception also stops the batch, because it is not a
-    provider failure.
+    `failure` is the first failure and `failures` lists them all, each with its
+    stage (`generate`, `reader`, `gate`, `evidence`) and type; evidence of an
+    unknown shape is recorded as `UnknownShape` and not written; raw evidence
+    is never written unredacted. `reached_channel` is True once the call was
+    handed to the channel. A reader or gate exception also stops the batch,
+    because it is not a provider failure.
     """
     validate_body(body)
     archive = Path(archive)
     archive.mkdir(parents=True, exist_ok=True)
     write_json(archive / "request_body.json", body)
     started = datetime.now(timezone.utc).isoformat()
-    failure = None
+    failures: list[dict] = []
     raw_evidence = b""
     metadata: dict = {}
     delivery = Delivery(None, None, None, False, None)
+    reached_channel = False
     try:
+        reached_channel = True
         delivery, raw_evidence, metadata = channel.generate(body)
     except Exception as error:
-        failure = {"stage": "generate", "type": type(error).__name__}
+        entry = {"stage": "generate", "type": type(error).__name__}
         if isinstance(error, HTTPError):
-            failure["http_status"] = error.code
+            entry["http_status"] = error.code
+        failures.append(entry)
     reader_error = None
     try:
         answer: Answer | None = reader(delivery.text) if delivery.text is not None else None
     except Exception as error:
         answer = None
         reader_error = type(error).__name__
-        failure = (failure or {}) | {"stage": "reader", "type": reader_error}
+        failures.append({"stage": "reader", "type": reader_error})
     readable = answer is not None and answer.verdict is not None
     try:
         decision = gate.check(model, needs_thinking, delivery, lambda _text: readable)
     except Exception as error:
-        failure = (failure or {}) | {"stage": "gate", "type": type(error).__name__}
+        failures.append({"stage": "gate", "type": type(error).__name__})
         decision = Decision("failed", type(error).__name__, stop_all=True)
     if reader_error:
         decision = Decision("failed", reader_error, stop_all=True)
@@ -183,10 +187,11 @@ def receive(
     if raw_evidence:
         try:
             evidence, _, _ = redacted_evidence(raw_evidence)
+        except UnknownEvidence:
+            failures.append({"stage": "evidence", "type": "UnknownShape"})
         except Exception as error:
-            failure = (failure or {}) | {"stage": "evidence", "type": type(error).__name__}
-        if not evidence:
-            failure = (failure or {}) | {"stage": "evidence", "type": "UnknownShape"}
+            failures.append({"stage": "evidence", "type": type(error).__name__})
+    failure = failures[0] if failures else None
     accepted = decision.status == "ok"
     text = delivery.text
     answer_sha = sha256(text.encode()).hexdigest() if text is not None else None
@@ -201,6 +206,8 @@ def receive(
         "usage": delivery.usage,
         "metadata": metadata,
         "failure": failure,
+        "failures": failures,
+        "reached_channel": reached_channel,
         "decision": asdict(decision),
         "answer_text_sha256": answer_sha,
         "answer": asdict(answer) if accepted and answer is not None else None,
@@ -216,7 +223,12 @@ def _failed_receipt(error: Exception) -> dict:
     """Return the receipt for a runner-stage exception; it stops the batch."""
     kind = type(error).__name__
     decision = {"status": "failed", "reason": kind, "stop_all": True, "stop_model": False}
-    return {"decision": decision, "failure": {"stage": "runner", "type": kind}}
+    return {
+        "decision": decision,
+        "failure": {"stage": "runner", "type": kind},
+        "failures": [{"stage": "runner", "type": kind}],
+        "reached_channel": False,
+    }
 
 
 def run_batch(
@@ -235,7 +247,8 @@ def run_batch(
     limit from 1 to 8, slot ids that are safe directory names and unique
     ignoring case, and bodies that pass `validate_body`. Every job ends in
     `terminal.jsonl` exactly once: with a receipt, or as `not_sent` when a stop
-    rule prevented it. Returns the summary also written to `complete.json`.
+    rule prevented it. `sent` counts the jobs that reached the channel.
+    Returns the summary also written to `complete.json`.
     """
     if not jobs:
         raise ValueError("A batch needs at least one job")
@@ -263,6 +276,7 @@ def run_batch(
     stopped: dict[str, str | None] = {}
     stop_all_reason: str | None = None
     halted = False
+    reached = 0
     with (
         (output / "terminal.jsonl").open("x", encoding="utf-8", newline="\n") as ledger,
         (output / "launched.jsonl").open("x", encoding="utf-8", newline="\n") as launched,
@@ -303,6 +317,8 @@ def run_batch(
                 row = {"slot_id": job["slot_id"], "model": job["model"], "terminal_status": status}
                 append_record(ledger, row | {"receipt": receipt})
                 counts[status] += 1
+                if receipt.get("reached_channel"):
+                    reached += 1
                 if receipt["decision"]["stop_all"]:
                     halted = True
                     stop_all_reason = receipt["decision"]["reason"]
@@ -313,13 +329,13 @@ def run_batch(
                 row = {"slot_id": job["slot_id"], "model": model, "terminal_status": "not_sent"}
                 append_record(ledger, row | {"receipt": None})
                 counts["not_sent"] += 1
-                if stop_all_reason is not None:
+                if halted:
                     stopped.setdefault(model, stop_all_reason)
     if sum(counts.values()) != len(jobs):
         raise ValueError("The ledger does not reconcile all planned jobs")
     summary = {
         "planned": len(jobs),
-        "sent": len(jobs) - counts["not_sent"],
+        "sent": reached,
         "terminal_states": dict(counts),
         "stopped_models": stopped,
     }
