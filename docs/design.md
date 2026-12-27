@@ -47,6 +47,23 @@ correspond exactly.
    `tests/test_golden_profiles.py` fails when the rendering drifts, so a
    change has to be made consciously.
 
+## Readability and tally outcomes
+
+`Answer.valid` means YES or NO. It is not the delivery gate's readability rule.
+Each reader sets `Answer.readable` under its own frozen rule: the old `verdict`
+reader reads every parsed verdict, including UNKNOWN; `verdict_lines` reads
+only YES or NO. The runner stores a parsed UNKNOWN even when the gate rejects
+it, so evaluation must not use the gate status to decide whether UNKNOWN exists.
+
+For calls that reached the channel, the tally keeps four disjoint outcomes:
+accepted YES/NO (`valid`), stored UNKNOWN (`unknown`), other delivered answers
+not accepted as valid (`invalid`), and calls that returned no answer
+(`failed_calls`). They sum to `sent`. `cells.csv` records `answer_delivered`
+from whether the receipt has an `answer_text_sha256`; this distinguishes a
+returned empty or malformed reply from a call that returned no text. Planned
+cells, reached calls and retries are separate units; a failed call is not an
+invalid answer.
+
 ## Adding a new method
 
 1. Add the renderer (`layout.py`) and, if the answer shape is new, the reader
