@@ -90,3 +90,37 @@ class TransportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EverySpellingTests(unittest.TestCase):
+    """Each reasoning field is removed and also counted as thinking evidence."""
+
+    def test_fields_are_removed_and_detected(self):
+        for field in (
+            "thinking",
+            "reasoning",
+            "reasoning_text",
+            "redacted_thinking",
+            "reasoning_details",
+            "reasoning_content",
+            "signature",
+        ):
+            with self.subTest(field=field):
+                value = {"keep": 1, "nested": {field: "secret"}}
+                self.assertEqual(redact(value), {"keep": 1, "nested": {}})
+                self.assertTrue(found_thinking({"nested": {field: "secret"}}))
+
+    def test_types_are_marked_and_detected(self):
+        for kind in (
+            "thinking",
+            "redacted_thinking",
+            "thinking_delta",
+            "signature_delta",
+            "reasoning",
+            "reasoning_text",
+        ):
+            with self.subTest(kind=kind):
+                self.assertEqual(
+                    redact({"type": kind, "payload": "secret"}), {"type": kind, "redacted": True}
+                )
+                self.assertTrue(found_thinking({"type": kind}))

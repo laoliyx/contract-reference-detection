@@ -238,12 +238,36 @@ class BatchTests(unittest.TestCase):
     def test_stop_all_records_every_model_with_unsent_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "run"
-            jobs = [job("a1", "a"), job("a2", "a"), job("b1", "b"), job("b2", "b")]
-            wrong = lambda b: Delivery("wrong-model", "r", "end_turn", True, True, GOOD_TEXT, {})  # noqa: E731
-            summary = run_batch(FakeChannel(wrong), jobs, output, workers_per_model=1)
-            self.assertEqual(summary["stopped_models"].get("a"), "model_id_mismatch")
-            self.assertEqual(summary["stopped_models"].get("b"), "model_id_mismatch")
-            self.assertGreaterEqual(summary["terminal_states"].get("not_sent", 0), 1)
+            jobs = [job("a1", "a"), job("b1", "b"), job("b2", "b")]
+            wrong = Delivery("wrong-model", "r", "end_turn", True, True, GOOD_TEXT, {})
+
+            def respond(body_):
+                """Model a's reply carries the wrong identity; model b answers well."""
+                return wrong if body_["model"] == "a" else good("b")
+
+            summary = run_batch(FakeChannel(respond), jobs, output, workers_per_model=1)
+            self.assertEqual(summary["terminal_states"].get("not_sent"), 1)
+            self.assertEqual(summary["terminal_states"].get("ok"), 1)
+            self.assertEqual(
+                summary["stopped_models"], {"a": "model_id_mismatch", "b": "model_id_mismatch"}
+            )
+
+    def test_a_reader_exception_stops_the_batch_and_leaves_a_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "run"
+            jobs = [job(f"s{i}", "m") for i in range(3)]
+
+            def reader(text):
+                """A reader that cannot cope with this reply."""
+                raise TypeError("reader broke")
+
+            jobs = [job | {"reader": reader} for job in jobs]
+            summary = run_batch(FakeChannel(lambda b: good()), jobs, output, workers_per_model=1)
+            self.assertEqual(summary["terminal_states"].get("not_sent"), 2)
+            receipt_path = output / "slots" / "s0" / "receipt.json"
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            self.assertEqual(receipt["failure"]["stage"], "reader")
+            self.assertTrue(receipt["decision"]["stop_all"])
 
     def test_rejects_bad_batches_before_creating_anything(self):
         cases = [
@@ -251,6 +275,12 @@ class BatchTests(unittest.TestCase):
             ([job("../escape", "m")], {}),
             ([job("a/b", "m")], {}),
             ([job("s", "m"), job("s", "m")], {}),
+            ([job("A", "m"), job("a", "m")], {}),
+            ([job("a.", "m")], {}),
+            ([job(".a", "m")], {}),
+            ([job("NUL", "m")], {}),
+            ([job("com1", "m")], {}),
+            ([job("x" * 65, "m")], {}),
             ([job("s", "m")], {"workers_per_model": 1.5}),
         ]
         for jobs, kwargs in cases:
@@ -274,3 +304,29 @@ class BatchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EvidenceAndEncodingTests(unittest.TestCase):
+    """Unknown evidence shapes are recorded, not dropped; encoding precedes opening."""
+
+    def test_unknown_evidence_shape_is_recorded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "slot"
+            receipt = receive(
+                FakeChannel(lambda b: (good(), b"plain-text error body", {})),
+                "m",
+                body(),
+                DeliveryGate(),
+                read_verdict,
+                archive=archive,
+            )
+            self.assertEqual(receipt["failure"], {"stage": "evidence", "type": "UnknownShape"})
+            self.assertEqual(receipt["decision"]["status"], "ok")
+            self.assertFalse((archive / "evidence.bin").exists())
+
+    def test_a_lone_surrogate_leaves_no_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x.json"
+            with self.assertRaises(UnicodeEncodeError):
+                write_json(path, {"a": "\ud800"})
+            self.assertFalse(path.exists())

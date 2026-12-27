@@ -17,7 +17,7 @@ REASONING = {
     "reasoning",
     "reasoning_text",
 }
-REMOVED_FIELDS = {"reasoning_content", "thinking", "signature", "reasoning", "reasoning_text"}
+REMOVED_FIELDS = {"reasoning_content", "thinking", "signature", "reasoning_details"} | REASONING
 
 
 def parse_response(raw: bytes) -> dict:
@@ -93,8 +93,7 @@ def found_thinking(value) -> bool:
         return any(found_thinking(item) for item in value)
     return isinstance(value, dict) and (
         value.get("type") in REASONING
-        or bool(value.get("reasoning_content"))
-        or bool(value.get("reasoning"))
+        or any(bool(value.get(field)) for field in REMOVED_FIELDS)
         or any(found_thinking(item) for item in value.values())
     )
 
